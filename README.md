@@ -17,10 +17,30 @@
 
 This repo is the backend. The mobile app (Kotlin Multiplatform, Android + iOS) lives in [Gymetrics_App](https://github.com/Jakob-ui/Gymetrics_App).
 
+### AI usage disclosure
+
+I want to be clear about when and how I use AI in my software projects.
+To achieve this, I use the tags below in every one of them to be transparent.
+
+<p align="center">
+  <img alt="AI usage: AI reviewed" src="https://img.shields.io/badge/AI%20usage-AI%20reviewed-0969da" />
+</p>
+
+<details>
+<summary><b>What does this mean?</b></summary>
+
+| Level | Meaning |
+|---|---|
+| <img alt="AI usage: no AI" src="https://img.shields.io/badge/AI%20usage-no%20AI-2ea44f" /> | Written by me only. |
+| <img alt="AI usage: AI reviewed" src="https://img.shields.io/badge/AI%20usage-AI%20reviewed-0969da" /> | Written by me, AI only reviewed it and suggested changes. |
+| <img alt="AI usage: AI assisted" src="https://img.shields.io/badge/AI%20usage-AI%20assisted-bf8700" /> | I write most of the code and steer. AI answers my questions (docs, code quality) and sometimes writes a snippet or function that I review. |
+| <img alt="AI usage: AI generated" src="https://img.shields.io/badge/AI%20usage-AI%20generated-fb8500" /> | I write the requirements, AI writes the code, I test and review it. |
+| <img alt="AI usage: vibe coded" src="https://img.shields.io/badge/AI%20usage-vibe%20coded-a371f7" /> | Prompt and see what happens. No spec, no line-by-line review. Mostly for playing around with new models. |
+</details>
 
 ## Running it
 
-You need Docker and Docker Compose. For the AI features you also need a running [Ollama](https://ollama.com) instance with a model that supports tool calling (see [Choosing a model](#choosing-a-model)). It doesn't have to be on the same machine.
+For the most convenient setup, you'll need [Docker and Docker Compose](https://docs.docker.com/compose/install/). For the AI features you also need a running [Ollama](https://ollama.com) instance with a model that supports tool calling (see [Choosing a model](#choosing-a-model)). It doesn't have to be on the same machine.
 
 The easiest way is the compose generator on [gymetrics.at](https://gymetrics.at), where you pick the services you want and get a ready `docker-compose.yml`. If you'd rather write it yourself:
 
@@ -143,83 +163,51 @@ The backend is actually four services. Only the first two are required, the rest
 
 ## Why I built this
 
-The backend is the older half of Gymetrics. I started it at the end of 2025 as a University project, months before the app. In my time building it I learned a lot: authentication with access and refresh tokens, a noSql database with mongoDB, validation, documentation and much more. Pretty quickly I also wanted it running on my own server and not just on my laptop, so Docker and a CI/CD pipeline came next.
+The backend is the older half of Gymetrics. I started it at the end of 2025 as a university project, months before the app. In my time building it, I learned a lot: authentication with access and refresh tokens, a NoSQL database with MongoDB, validation, documentation and much more. Pretty quickly I also wanted it running on my own server and not just on my laptop, so Docker and a CI/CD pipeline came next.
 
 After that, almost every bigger feature was an excuse to learn something new. My first addition was a scraper so the app knows which machines my gym actually has. Then I added a local LLM via Ollama and an MCP server, mostly because I wanted to understand how tool calling and the Model Context Protocol actually work.
 
-## What it does
+## What it does (aka the main learnings and features)
 
 - **Accounts and auth.** Register, log in, refresh, validate. You get an access token (6 h) and a refresh token (31 days), signed with two different secrets.
-- **Templates.** Create, edit and delete workout templates with exercises, sets, reps and weights. Search, sorting and pagination included.
-- **AI templates.** Send your gym and an optional wish ("leg day, 45 minutes") and an LLM builds a template from your recent trainings and the equipment of your gym. Runs in the background, more on that [below](#the-ai-part).
-- **Trainings.** Plan a training from a template on a specific day, log what you actually did, and get your next upcoming training or all trainings of a month. Every night at midnight a cron job marks trainings from past days as no longer active.
+- **CRUD operations.** Create, read, update and delete workout templates with exercises, sets, reps and weights. Create, read, update and delete planned trainings to track your progress. The app caches every operation in case of a poor internet connection and syncs it later on.
 - **Gyms.** Countries, cities, gyms and the equipment of each gym, sorted by muscle group. The data comes from the scraper.
-- **Server check.** `/status` returns a fixed message so the app can tell it's really talking to a Gymetrics backend (and not to anything that returns 200), plus whether AI mode is on, so the app knows whether to show the AI features.
-
-<details>
-<summary><b>All endpoints</b></summary>
-
-Everything except `/`, `/status`, `/auth/register` and `/auth/login` needs an `Authorization: Bearer <token>` header (for `/auth/refresh` it's the refresh token). Request and response schemas are in Swagger under `/api`.
-
-| Method | Route | What it does |
-|---|---|---|
-| GET | `/` and `/status` | health check, AI mode flag |
-| POST | `/auth/register` | create an account |
-| POST | `/auth/login` | get access + refresh token |
-| POST | `/auth/refresh` | new tokens (send the refresh token) |
-| GET | `/auth/validate` | is my access token still valid? |
-| GET / PUT / DELETE | `/user` | your account |
-| GET | `/user/profile` | profile data (height, weight, gym, ...) |
-| GET / POST | `/templates` | list (search, sort, paging) / create |
-| GET / PUT / DELETE | `/templates/:id` | one template |
-| POST | `/templates/generate` | start AI generation |
-| POST | `/training/create` | plan a training from a template |
-| GET | `/training` | all trainings (filter by active, search, sort) |
-| GET | `/training/nextTraining` | the next upcoming training |
-| GET | `/training/monthlyTrainings` | trainings of a month (`year`, `month`) |
-| GET / DELETE | `/training/:id` | one training |
-| PUT | `/training/:id` | complete a training with the actual values |
-| POST | `/training/:id` | update a single exercise |
-| GET | `/studios` | countries |
-| GET | `/studios/cities` | cities of a country |
-| GET | `/studios/gyms` | gyms in a city |
-| GET | `/studios/equipment` | equipment of a gym |
-
-The MCP server listens on its own port (`3001`) at `POST /mcp` and has a `/health` route.
-
-</details>
+- **AI templates.** Send your gym and an optional wish ("leg day, 45 minutes") and an LLM builds a template from your recent trainings and the equipment of your gym. Runs in the background, more on that [below](#the-ai-part).
+- **Server connection.** The main idea of Gymetrics is of course that you host it yourself. That means you need either a domain that you type in at the start or a VPN connection to access your backend. If you don't have either of these, you can use the default option, which runs on a cloud server (for convenience and for less tech-savvy people).
 
 ## Architecture
 
+### Current architecture
+
 ```mermaid
 flowchart LR
-    App["Gymetrics App"]
-    Client["any MCP client"]
+    App["Gymetrics App<br/>(Android / iOS)"]
 
-    subgraph Compose["docker compose"]
-        API["backend<br/>NestJS · :3000"]
-        DB[("mongodb")]
-        Scraper["python-scraper<br/>Flask · :5000"]
-        MCP["mcp-server<br/>:3001"]
+    subgraph Server["Your server (Docker Compose)"]
+        API["Backend<br/>NestJS · REST · JWT"]
+        DB[("MongoDB")]
+        Scraper["Scraper<br/>Python · Flask"]
+        MCP["MCP Server<br/>Streamable HTTP"]
     end
 
-    Ollama["Ollama<br/>(own machine or container)"]
-    FitInn["FitInn website"]
+    Ollama["Ollama<br/>local LLM"]
+    Gym["Gym website<br/>(FitInn)"]
 
-    App -- "REST + JWT" --> API
+    App -- "HTTPS / JSON" --> API
     API --> DB
-    API -. "on start + 1st of every month" .-> Scraper
-    Scraper -. "HTML" .-> FitInn
-    API -. "chat + tool calls" .-> Ollama
-    Client -. "MCP" .-> MCP
-    MCP -. "REST, forwards your JWT" .-> API
+    API -- "monthly cron" --> Scraper
+    Scraper -- "studios & equipment" --> Gym
+    API -- "chat + tool calls" --> Ollama
+    MCP -- "REST" --> API
 ```
 
-The app only ever talks to the NestJS backend. In the example setup the scraper isn't exposed to the outside at all. It sits in the Docker network and only answers requests with the right API key. The MCP server doesn't have its own users: it simply forwards the token of whoever is calling it to the backend, so you only ever see your own data. (Yes, connecting your training data to an external AI client goes a bit against the whole self-hosted idea, but it was the best way to learn how MCP works.)
+### Original architecture plan
 
-This is the diagram I drew while planning, with the data model:
+This is the diagram I drew while planning, with the data model (NoSQL):
 
 ![Gymetrics architecture and data model](./ressources/architecture_gymetrics.png)
+
+This was a very interesting lesson for me. Drawing an architecture plan was never something I wanted to do, but it saved me so much time during development. I can't say it's still exactly correct, because while implementing everything, several better ideas came to mind and I changed things up a little. It went through a few revisions along the way. It may not be accurate anymore, but it helped me understand a bit better how a good architecture should work and showed me how fun an architectural design and planning process can be.
 
 ### Project structure
 
@@ -242,33 +230,11 @@ ressources/              architecture diagram
 
 ## The AI part
 
-```mermaid
-sequenceDiagram
-    participant App
-    participant API as Backend
-    participant DB as MongoDB
-    participant LLM as Ollama
+Small local models are slow, especially on old hardware (like mine), and the app has a 10 second request timeout. So the backend doesn't make the app wait. It saves an empty template with the status `generating`, answers right away, and does the actual work in the background.
 
-    App->>API: POST /templates/generate (gym, wish)
-    API->>DB: save placeholder template (status: generating)
-    API-->>App: placeholder
-    Note over App: checks every 3 s until the status changes
+When you use the built-in agent loop (Ollama connected to the backend via the Docker Compose setup), the model doesn't get your data up front. It gets two tools and decides itself when to use them: `getRecentTrainings` loads your trainings and `getEquipment` loads the machines of your gym (if you have configured that option). The system prompt tells it to only pick exercises your gym has the equipment for. After at most five rounds of tool calls, there's one last call where Ollama has to answer in the exact JSON schema of a template. The result then goes through the same validation as a template you create by hand. If the model returns something broken, the template is marked as `failed` instead of ending up half-filled in your list.
 
-    loop up to 5 rounds, until the model stops calling tools
-        API->>LLM: chat (messages + tools)
-        LLM-->>API: tool call
-        API->>DB: getRecentTrainings / getEquipment
-    end
-
-    API->>LLM: final call with the template's JSON schema
-    LLM-->>API: template as JSON
-    API->>API: validate it like a normal template
-    API->>DB: update (status: ready or failed)
-```
-
-Small local models are slow, especially on old hardware, and the app has a 10 second request timeout. So the backend doesn't make the app wait. It saves an empty template with the status `generating`, answers right away, and does the actual work in the background.
-
-The model doesn't get your data up front. It gets two tools and decides itself when to use them: `getRecentTrainings` loads your trainings and `getEquipment` loads the machines of your gym. The system prompt tells it to only pick exercises your gym has the equipment for. After at most five rounds of tool calls, there's one last call where Ollama has to answer in the exact JSON schema of a template. The result then goes through the same validation as a template you create by hand. If the model returns something broken, the template is marked as `failed` instead of ending up half-filled in your list.
+If you connect an external model through the MCP server instead, it works the same way with tools (`get_current_month_trainings` and `get_studio_equipment`). So your data isn't just sent out to the cloud model in one go, only what it asks for through a tool call.
 
 ### Choosing a model
 
@@ -297,18 +263,16 @@ On my own server I run `ministral-3:3b` in a separate Ollama container.
 
 ## Decisions I made and why
 
-<!-- TODO: The reasons for NestJS, MongoDB and Python are guesses. Replace them with your real ones. -->
-
 I picked NestJS because it gives you a clear structure out of the box: modules, controllers, services and dependency injection. That made it easy to stay consistent, because every new feature looks like the one before.
 
-For the database I went with MongoDB. A template or a training is basically one document with a list of exercises in it, so that felt natural at the start. In hindsight, comparing exercises across many trainings and building statistics would be easier with a relational database (see below).
+For the database I went with MongoDB. I chose a NoSQL database to have a little more flexibility at the start regarding the data models. A template or a training is basically one document with a list of exercises in it, and at the start I wasn't sure how many different fields I would need. This kind of database allowed me to move fast during the development process. In hindsight, some of the problems I ran into, and building statistics, would have been easier with a relational database.
 
 The scraper is written in Python and runs as its own service, because Requests and BeautifulSoup make scraping much easier than doing it in Node. Every month the old gym data gets replaced completely with the new result. The data set is small, so that's simpler than working out what changed.
 
 ### Security
 
 - **Protected by default.** The auth guard is registered globally, so every route needs a valid token. Routes that should be public have to be marked with `@Public()` explicitly. That way, forgetting something means a route is locked, not that it's open.
-- **Refresh tokens are only stored as a hash.** If someone gets a copy of the database, they can't use the tokens in it. Since bcrypt only looks at the first 72 bytes and the beginning of a JWT is the same for every token of a user, the token is hashed with SHA-256 first. Otherwise bcrypt would see all refresh tokens of a user as the same one, and an old token would still work.
+- **Refresh tokens are only stored as a hash.** So if someone gets a copy of the database, they can't use the tokens in it. Since bcrypt only looks at the first 72 bytes and the beginning of a JWT is the same for every token of a user, the token is hashed with SHA-256 first. Otherwise bcrypt would see all refresh tokens of a user as the same one, and an old token would still work.
 - **Strict validation.** Every request body and query parameter is validated with DTOs, and unknown fields are rejected, not just ignored. This came out of a code review where someone pointed out that my pagination parameters weren't checked at all.
 - **The scraper is only reachable inside the Docker network** and only with the API key.
 
@@ -340,25 +304,11 @@ The scraper and AI are switched on with environment variables (`ENABLE_SCRAPER`,
 
 ## What I'd do differently
 
-<!-- TODO: These are things I noticed in the code. Keep the ones you agree with and say them your way. -->
-
-If I would build this backend again I would do some things differently:
+If I built this backend again, I would do some things differently:
 * `getRecentTrainings` only returns the trainings of the current month, so on the 1st the AI knows almost nothing about you. It should just take the last few completed trainings.
 * The tool-calling loop exists twice (in `ollama.service.ts` and in `trainingtemplates.service.ts`). One version is enough.
-* The nightly cron job loads every training of every user and saves them one by one. A single `updateMany` would do the same.
-* The backend connects to MongoDB as the root user. A separate user that can only access the Gymetrics database would be cleaner.
-* The CI lints and builds, but the spec files are still the generated stubs, so there are no real tests yet.
-* The scraper depends on how the FitInn website looks. If they redesign it, it breaks.
-
-## What's next/Features I want to add (let's see)
-
-* Statistics across trainings
-* An admin panel to manage the instance and its users
-* Support for more gym chains
-* Gym-specific hints for the AI (e.g. preferring the women's area at gyms that have one)
-* Invalidating JWTs on logout (blacklist)
-* Icons for templates
-* An easier way to move a training to another day
+* I'd probably drop the MCP server. Sharing data with outside providers goes against the core idea of this application.
+* The scraper depends on how the FitInn website looks. If they redesign it, it breaks. So next time, a framework or a strategy that adapts to such changes would probably be better.
 
 ## Branding
 
@@ -366,6 +316,6 @@ The Gymetrics name and logo are not covered by the software license and may not 
 
 ## License
 
-<!-- TODO: This repo doesn't have a LICENSE file yet. Add the same Apache 2.0 file as in the app repo
-     (and change "license" in backend/package.json from "UNLICENSED" to "Apache-2.0"). -->
 This project is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.
+
+*The template for this README was created with the help of AI (Claude). The content and final edits are mine.*
